@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Building conman from Scratch — A Guided Walkthrough</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ['Newsreader', 'Georgia', 'serif'],
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            paper: '#fcfcfb',
+            ink: '#1f1f1f',
+            muted: '#666666',
+            hairline: '#e5e5e5',
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-paper text-ink font-sans antialiased leading-[1.7] selection:bg-stone-200 selection:text-ink">
+  <main class="max-w-[720px] mx-auto px-6 sm:px-8 py-14 sm:py-20">
+
+    <!-- Header -->
+    <header class="mb-12">
+      <p class="font-mono text-xs uppercase tracking-widest text-muted mb-3">
+        Guided Walkthrough &middot; v0.0.1 Scope
+      </p>
+      <h1 class="font-serif text-4xl sm:text-5xl font-medium tracking-tight leading-tight text-ink mb-5">
+        Building conman from Scratch
+      </h1>
+      <p class="font-serif text-xl leading-relaxed text-muted">
+        A beginner-friendly, step-by-step architectural guide to building your own gRPC container manager on top of <span class="font-mono text-[0.88em] text-ink">runc</span>, inspired by Ivan Velichko’s iximiuz Labs article <em>conman &ndash; [the] Container Manager: Inception</em>. Every command, folder, and design decision is explained—without giving away the Go or Protobuf code.
+      </p>
+    </header>
+
+    <!-- Progress & Table of Contents -->
+    <nav aria-label="Table of contents" class="border-t border-b border-hairline py-6 mb-14">
+      <div class="flex flex-wrap items-baseline justify-between gap-2 mb-4">
+        <span class="font-mono text-xs uppercase tracking-widest text-muted">Contents</span>
+        <div class="flex items-center gap-4 text-xs font-mono text-muted">
+          <span id="progress-label">0 / 26 steps completed</span>
+          <button id="reset-progress" type="button" class="underline underline-offset-4 hover:text-ink transition-colors cursor-pointer">
+            Reset progress
+          </button>
+        </div>
+      </div>
+      <ol class="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-1.5 text-sm leading-relaxed text-muted">
+        <li><a href="#big-picture" class="hover:text-ink underline-offset-4 hover:underline transition-colors">1. The Big Picture &amp; Mental Model</a></li>
+        <li><a href="#phase-1" class="hover:text-ink underline-offset-4 hover:underline transition-colors">2. Phase 1: Isolated VM &amp; Tooling Setup</a></li>
+        <li><a href="#phase-2" class="hover:text-ink underline-offset-4 hover:underline transition-colors">3. Phase 2: Exploring runc &amp; OCI Bundles</a></li>
+        <li><a href="#phase-3" class="hover:text-ink underline-offset-4 hover:underline transition-colors">4. Phase 3: Project Layout &amp; Go Module</a></li>
+        <li><a href="#phase-4" class="hover:text-ink underline-offset-4 hover:underline transition-colors">5. Phase 4: Defining the gRPC API</a></li>
+        <li><a href="#phase-5" class="hover:text-ink underline-offset-4 hover:underline transition-colors">6. Phase 5: storage.ContainerStore</a></li>
+        <li><a href="#phase-6" class="hover:text-ink underline-offset-4 hover:underline transition-colors">7. Phase 6: oci.runcRuntime</a></li>
+        <li><a href="#phase-7" class="hover:text-ink underline-offset-4 hover:underline transition-colors">8. Phase 7: cri.RuntimeService</a></li>
+        <li><a href="#phase-8" class="hover:text-ink underline-offset-4 hover:underline transition-colors">9. Phase 8: Wiring server, conmand &amp; conmanctl</a></li>
+        <li><a href="#phase-9" class="hover:text-ink underline-offset-4 hover:underline transition-colors">10. Phase 9: End-to-End &amp; Restart Test</a></li>
+        <li><a href="#glossary" class="hover:text-ink underline-offset-4 hover:underline transition-colors">11. Plain-English Glossary</a></li>
+      </ol>
+    </nav>
+
+    <!-- Section 1: Big Picture -->
+    <section id="big-picture" class="mb-14 scroll-mt-10">
+      <p class="font-mono text-xs uppercase tracking-widest text-muted mb-2">Section 1</p>
+      <h2 class="font-serif text-2xl sm:text-3xl font-medium tracking-tight mb-5">
+        The Big Picture &amp; Mental Model
+      </h2>
+      <p class="mb-5">
+        When people hear “container runtime,” they often lump everything into one bucket. In reality, modern container systems split the job into two distinct layers:
+      </p>
+      <p class="mb-5">
+        <strong>Low-level OCI Container Runtime (<span class="font-mono text-[0.88em]">runc</span>):</strong> A focused, short-lived command-line tool that knows how to talk to the Linux kernel. Given a folder on disk (an <em>OCI bundle</em>), <span class="font-mono text-[0.88em]">runc</span> sets up Linux namespaces (isolation for processes, mounts, hostnames) and cgroups (CPU/memory limits), starts a single containerized process, and then exits. It does not run as a background server, does not expose a network API, and does not manage images or high-level metadata.
+      </p>
+      <p class="mb-5">
+        <strong>High-level Container Manager (<span class="font-mono text-[0.88em]">conmand</span>, <span class="font-mono text-[0.88em]">containerd</span>, <span class="font-mono text-[0.88em]">dockerd</span>):</strong> A long-running background daemon that manages <em>many</em> containers over time. It exposes a clean API for clients, prepares OCI bundles on disk, remembers container names and state across daemon restarts, handles concurrent requests safely, and delegates the actual Linux kernel work down to <span class="font-mono text-[0.88em]">runc</span>.
+      </p>
+      <p class="mb-5">
+        Here is the complete path a single command takes when you use <span class="font-mono text-[0.88em]">conman</span>:
+      </p>
+      <pre class="font-mono text-[13.5px] leading-relaxed pl-5 border-l border-hairline bg-transparent overflow-x-auto my-6 text-ink">conmanctl (CLI client)
+  ──▶ gRPC over Unix socket or localhost TCP
+conmand (background daemon)
+  ──▶ prepares OCI bundle &amp; saves state on disk
+  ──▶ invokes runc CLI as a subprocess
+runc (low-level OCI runtime)
+  ──▶ configures namespaces &amp; cgroups
+Linux Kernel (runs the isolated container process)</pre>
+      <p class="text-muted">
+        <strong>One common misconception:</strong> you do <em>not</em> build gRPC yourself. You import Google’s Go gRPC library and use a compiler called <span class="font-mono text-[0.88em] text-ink">protoc</span> to auto-generate all the networking, serialization, and client/server plumbing. Your job is writing the container management logic behind it.
+      </p>
+    </section>
+
+    <hr class="border-hairline mb-14">
+
+    <!-- Section 2: Phase 1 -->
+    <section id="phase-1" class="mb-14 scroll-mt-10">
+      <p class="font-mono text-xs uppercase tracking-widest text-muted mb-2">Section 2 &middot; Phase 1</p>
+      <h2 class="font-serif text-2xl sm:text-3xl font-medium tracking-tight mb-5">
+        Isolated VM &amp; Tooling Setup
+      </h2>
+      <p class="mb-6">
+        Both <span class="font-mono text-[0.88em]">runc</span> and <span class="font-mono text-[0.88em]">conmand</span> require <span class="font-mono text-[0.88em]">root</span> privileges because they manipulate Linux mounts, cgroups, and kernel namespaces. Always do this work inside a disposable Linux VM (such as an Ubuntu Vagrant box or cloud VM) so you can experiment freely without risking your main machine.
+      </p>
+
+      <div class="space-y-8">
+        <div>
+          <label class="flex items-start gap-3.5 cursor-pointer group">
+            <input type="checkbox" data-step="p1-1" class="mt-1.5 h-4 w-4 accent-stone-900 shrink-0 cursor-pointer">
+            <span>
+              <strong class="font-medium text-ink group-has-[:checked]:line-through group-has-[:checked]:text-muted">Install protoc, runc, and Go via apt.</strong>
+              <span class="block text-muted mt-1">
+                Inside your Ubuntu/Debian VM, install the Protocol Buffers compiler (<span class="font-mono text-[0.88em]">protobuf-compiler</span>), the OCI runtime (<span class="font-mono text-[0.88em]">runc</span>), and the Go toolchain (<span class="font-mono text-[0.88em]">golang-go</span>).
+              </span>
+            </span>
+          </label>
+          <pre class="font-mono text-[13.5px] leading-relaxed pl-5 border-l border-hairline bg-transparent overflow-x-auto my-4 ml-7 text-ink">sudo apt update
+sudo apt install -y protobuf-compiler runc golang-go</pre>
+        </div>
+
+        <div>
+          <label class="flex items-start gap-3.5 cursor-pointer group">
+            <input type="checkbox" data-step="p1-2" class="mt-1.5 h-4 w-4 accent-stone-900 shrink-0 cursor-pointer">
+            <span>
+              <strong class="font-medium text-ink group-has-[:checked]:line-through group-has-[:checked]:text-muted">Install the Go protobuf and gRPC plugins.</strong>
+              <span class="block text-muted mt-1">
+                <span class="font-mono text-[0.88em]">protoc</span> by itself is language-agnostic. It needs two Go plugins: <span class="font-mono text-[0.88em]">protoc-gen-go</span> (which generates Go structs and binary serialization code) and <span class="font-mono text-[0.88em]">protoc-gen-go-grpc</span> (which generates the gRPC server interface and client stub). Note: if your apt Go version is older (e.g., 1.22), Go may print a message about switching to a newer toolchain during <span class="font-mono text-[0.88em]">go install</span>—that is completely normal and expected.
+              </span>
+            </span>
+          </label>
+          <pre class="font-mono text-[13.5px] leading-relaxed pl-5 border-l border-hairline bg-transparent overflow-x-auto my-4 ml-7 text-ink">go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
+go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest</pre>
+        </div>
+
+        <div>
+          <label class="flex items-start gap-3.5 cursor-pointer group">
+            <input type="checkbox" data-step="p1-3" class="mt-1.5 h-4 w-4 accent-stone-900 shrink-0 cursor-pointer">
+            <span>
+              <strong class="font-medium text-ink group-has-[:checked]:line-through group-has-[:checked]:text-muted">Add Go’s bin directory to PATH and verify every tool.</strong>
+              <span class="block text-muted mt-1">
+                <span class="font-mono text-[0.88em]">go install</span> places compiled plugins into <span class="font-mono text-[0.88em]">$(go env GOPATH)/bin</span> (usually <span class="font-mono text-[0.88em]">~/go/bin</span>). Add that directory to your <span class="font-mono text-[0.88em]">PATH</span> (and append it to <span class="font-mono text-[0.88em]">~/.bashrc</span> so it stays after reconnecting), then confirm all tools are found.
+              </span>
+            </span>
+          </label>
+          <pre class="font-mono text-[13.5px] leading-relaxed pl-5 border-l border-hairline bg-transparent overflow-x-auto my-4 ml-7 text-ink">export PATH="$PATH:$(go env GOPATH)/bin"
+echo 'export PATH="$PATH:$(go env GOPATH)/bin"' &gt;&gt; ~/.bashrc
+
+protoc --version
+runc --version
+go version
+which protoc-gen-go protoc-gen-go-grpc</pre>
+        </div>
+      </div>
+    </section>
+
+    <hr class="border-hairline mb-14">
+
+    <!-- Section 3: Phase 2 -->
+    <section id="phase-2" class="mb-14 scroll-mt-10">
+      <p class="font-mono text-xs uppercase tracking-widest text-muted mb-2">Section 3 &middot; Phase 2</p>
+      <h2 class="font-serif text-2xl sm:text-3xl font-medium tracking-tight mb-5">
+        Exploring runc &amp; OCI Bundles Manually
+      </h2>
+      <p class="mb-5">
+        Before writing any Go code, run a container by hand using <span class="font-mono text-[0.88em]">runc</span>. Everything your daemon will eventually do is simply automating these exact steps.
+      </p>
+      <p class="mb-6 text-muted">
+        <strong>What is an OCI bundle?</strong> It is just a regular directory on disk containing two things: a <span class="font-mono text-[0.88em] text-ink">rootfs/</span> folder (a complete, minimal Linux filesystem with <span class="font-mono text-[0.88em] text-ink">/bin</span>, <span class="font-mono text-[0.88em] text-ink">/etc</span>, <span class="font-mono text-[0.88em] text-ink">/lib</span>, etc.) and a <span class="font-mono text-[0.88em] text-ink">config.json</span> file describing how to run the container. You do <em>not</em> need Docker installed—you can download a tiny Alpine Linux rootfs directly.
+      </p>
+
+      <div class="space-y-8">
+        <div>
+          <label class="flex items-start gap-3.5 cursor-pointer group">
+            <input type="checkbox" data-step="p2-1" class="mt-1.5 h-4 w-4 accent-stone-900 shrink-0 cursor-pointer">
+            <span>
+              <strong class="font-medium text-ink group-has-[:checked]:line-through group-has-[:checked]:text-muted">Download and extract an Alpine mini-rootfs.</strong>
+              <span class="block text-muted mt-1">
+                Create a bundle folder at <span class="font-mono text-[0.88em]">/tmp/mycontainer/rootfs</span>, unpack Alpine’s minimal root filesystem into it, and list the directory to confirm you see standard Linux folders.
+              </span>
+            </span>
+          </label>
+          <pre class="font-mono text-[13.5px] leading-relaxed pl-5 border-l border-hairline bg-transparent overflow-x-auto my-4 ml-7 text-ink">mkdir -p /tmp/mycontainer/rootfs
+wget https://dl-cdn.alpinelinux.org/alpine/v3.20/releases/x86_64/alpine-minirootfs-3.20.3-x86_64.tar.gz
+tar -C /tmp/mycontainer/rootfs -xzf alpine-minirootfs-3.20.3-x86_64.tar.gz
+rm alpine-minirootfs-3.20.3-x86_64.tar.gz
+ls /tmp/mycontainer/rootfs</pre>
+        </div>
+
+        <div>
+          <label class="flex items-start gap-3.5 cursor-pointer group">
+            <input type="checkbox" data-step="p2-2" class="mt-1.5 h-4 w-4 accent-stone-900 shrink-0 cursor-pointer">
+            <span>
+              <strong class="font-medium text-ink group-has-[:checked]:line-through group-has-[:checked]:text-muted">Generate and read config.json with runc spec.</strong>
+              <span class="block text-muted mt-1">
+                Running <span class="font-mono text-[0.88em]">runc spec</span> creates a default <span class="font-mono text-[0.88em]">config.json</span> in the current directory. Open it and look at four key sections: <span class="font-mono text-[0.88em]">process.args</span> (what command runs, defaulting to <span class="font-mono text-[0.88em]">sh</span>), <span class="font-mono text-[0.88em]">root.path</span> (points to <span class="font-mono text-[0.88em]">rootfs</span>), <span class="font-mono text-[0.88em]">mounts</span> (<span class="font-mono text-[0.88em]">/proc</span>, <span class="font-mono text-[0.88em]">/dev</span>, etc.), and <span class="font-mono text-[0.88em]">linux.namespaces</span> (which kernel isolations are enabled).
+              </span>
+            </span>
+          </label>
+          <pre class="font-mono text-[13.5px] leading-relaxed pl-5 border-l border-hairline bg-transparent overflow-x-auto my-4 ml-7 text-ink">cd /tmp/mycontainer
+runc spec
+less config.json</pre>
+        </div>
+
+        <div>
+          <label class="flex items-start gap-3.5 cursor-pointer group">
+            <input type="checkbox" data-step="p2-3" class="mt-1.5 h-4 w-4 accent-stone-900 shrink-0 cursor-pointer">
+            <span>
+              <strong class="font-medium text-ink group-has-[:checked]:line-through group-has-[:checked]:text-muted">Run, inspect, kill, and delete the container manually.</strong>
+              <span class="block text-muted mt-1">
+                Start an interactive shell inside the container using <span class="font-mono text-[0.88em]">sudo runc run mycontainer</span>. While it is open, open a second terminal to inspect it with <span class="font-mono text-[0.88em]">runc list</span> and <span class="font-mono text-[0.88em]">runc state</span>, or stop it with <span class="font-mono text-[0.88em]">runc kill</span> and clean it up with <span class="font-mono text-[0.88em]">runc delete</span>.
+              </span>
+            </span>
+          </label>
+          <pre class="font-mono text-[13.5px] leading-relaxed pl-5 border-l border-hairline bg-transparent overflow-x-auto my-4 ml-7 text-ink"># Terminal 1 (inside /tmp/mycontainer)
+sudo runc run mycontainer
+
+# Terminal 2 (while container is running)
+sudo runc list
+sudo runc state mycontainer
+sudo runc kill mycontainer KILL
+sudo runc delete mycontainer</pre>
+        </div>
+      </div>
+    </section>
+
+    <hr class="border-hairline mb-14">
+
+    <!-- Section 4: Phase 3 -->
+    <section id="phase-3" class="mb-14 scroll-mt-10">
+      <p class="font-mono text-xs uppercase tracking-widest text-muted mb-2">Section 4 &middot; Phase 3</p>
+      <h2 class="font-serif text-2xl sm:text-3xl font-medium tracking-tight mb-5">
+        Project Layout &amp; Go Module Setup
+      </h2>
+      <p class="mb-6">
+        A clean folder layout keeps networking, business logic, disk persistence, and <span class="font-mono text-[0.88em]">runc</span> execution separated so you never run into circular imports or spaghetti code.
+      </p>
+
+      <div class="space-y-8">
+        <div>
+          <label class="flex items-start gap-3.5 cursor-pointer group">
+            <input type="checkbox" data-step="p3-1" class="mt-1.5 h-4 w-4 accent-stone-900 shrink-0 cursor-pointer">
+            <span>
+              <strong class="font-medium text-ink group-has-[:checked]:line-through group-has-[:checked]:text-muted">Initialize the repository, Go module, and dependencies.</strong>
+              <span class="block text-muted mt-1">
+                Create the project folder, initialize <span class="font-mono text-[0.88em]">go.mod</span>, and fetch three packages: <span class="font-mono text-[0.88em]">google.golang.org/grpc</span> (gRPC server/client runtime), <span class="font-mono text-[0.88em]">google.golang.org/protobuf</span> (protobuf runtime), and <span class="font-mono text-[0.88em]">github.com/opencontainers/runtime-spec/specs-go</span> (official Go structs for OCI <span class="font-mono text-[0.88em]">config.json</span> so you don’t have to hand-write them).
+              </span>
+            </span>
+          </label>
+          <pre class="font-mono text-[13.5px] leading-relaxed pl-5 border-l border-hairline bg-transparent overflow-x-auto my-4 ml-7 text-ink">mkdir -p ~/conman &amp;&amp; cd ~/conman
+go mod init github.com/yourusername/conman
+go get google.golang.org/grpc google.golang.org/protobuf
+go get github.com/opencontainers/runtime-spec/specs-go</pre>
+        </div>
+
+        <div>
+          <label class="flex items-start gap-3.5 cursor-pointer group">
+            <input type="checkbox" data-step="p3-2" class="mt-1.5 h-4 w-4 accent-stone-900 shrink-0 cursor-pointer">
+            <span>
+              <strong class="font-medium text-ink group-has-[:checked]:line-through group-has-[:checked]:text-muted">Create the recommended directory structure.</strong>
+              <span class="block text-muted mt-1">
+                Set up the folders below before writing any files. Notice how dependencies flow strictly downward: <span class="font-mono text-[0.88em]">server</span> calls <span class="font-mono text-[0.88em]">cri</span>, and <span class="font-mono text-[0.88em]">cri</span> coordinates <span class="font-mono text-[0.88em]">oci</span> and <span class="font-mono text-[0.88em]">storage</span>. Neither <span class="font-mono text-[0.88em]">oci</span> nor <span class="font-mono text-[0.88em]">storage</span> should ever import <span class="font-mono text-[0.88em]">server</span> or gRPC.
+              </span>
+            </span>
+          </label>
+          <pre class="font-mono text-[13.5px] leading-relaxed pl-5 border-l border-hairline bg-transparent overflow-x-auto my-4 ml-7 text-ink">conman/
+├── api/
+│   └── conman/
+│       └── v1/
+│           └── conman.proto   # gRPC service &amp; message definitions (source of truth)
+├── cmd/
+│   ├── conmand/
+│   │   └── main.go            # Entrypoint for the privileged background daemon
+│   └── conmanctl/
+│       └── main.go            # Entrypoint for the thin CLI client
+├── pkg/
+│   ├── server/                # gRPC server adapter (maps RPCs 1-to-1 to cri)
+│   ├── cri/                   # RuntimeService: orchestration, locking, rollback, recovery
+│   ├── oci/                   # oci.Runtime interface + runcRuntime CLI wrapper
+│   └── storage/               # ContainerStore: OCI bundles &amp; atomic disk state
+├── go.mod
+└── Makefile                   # Optional shortcuts for protoc &amp; go build</pre>
+        </div>
+      </div>
+    </section>
+
+    <hr class="border-hairline mb-14">
+
+    <!-- Section 5: Phase 4 -->
+    <section id="phase-4" class="mb-14 scroll-mt-10">
+      <p class="font-mono text-xs uppercase tracking-widest text-muted mb-2">Section 5 &middot; Phase 4</p>
+      <h2 class="font-serif text-2xl sm:text-3xl font-medium tracking-tight mb-5">
+        Defining the gRPC API Contract (<span class="font-mono text-[0.9em]">.proto</span>)
+      </h2>
+      <p class="mb-6">
+        Protocol Buffers let you describe your data shapes (<em>messages</em>) and remote functions (<em>RPCs</em>) in a single <span class="font-mono text-[0.88em]">.proto</span> file. When you run <span class="font-mono text-[0.88em]">protoc</span>, it turns that description into type-safe Go code so your CLI and daemon always speak the exact same language.
+      </p>
+
+      <div class="space-y-8">
+        <div>
+          <label class="flex items-start gap-3.5 cursor-pointer group">
+            <input type="checkbox" data-step="p4-1" class="mt-1.5 h-4 w-4 accent-stone-900 shrink-0 cursor-pointer">
+            <span>
+              <strong class="font-medium text-ink group-has-[:checked]:line-through group-has-[:checked]:text-muted">Design the six core lifecycle RPCs in api/conman/v1/conman.proto.</strong>
+              <span class="block text-muted mt-1">
+                Model an explicit container state enum (<span class="font-mono text-[0.88em]">UNKNOWN</span>, <span class="font-mono text-[0.88em]">CREATED</span>, <span class="font-mono text-[0.88em]">RUNNING</span>, <span class="font-mono text-[0.88em]">STOPPED</span>) and define six RPC methods on your service:
+              </span>
+            </span>
+          </label>
+          <ul class="list-disc pl-12 mt-3 space-y-2 text-muted text-[15px]">
+            <li><strong class="text-ink font-medium">CreateContainer:</strong> Takes a container name, host <span class="font-mono text-[0.88em]">rootfs</span> path, command/args list, and optional readonly flag; returns the newly generated container ID.</li>
+            <li><strong class="text-ink font-medium">StartContainer:</strong> Takes a container ID; kicks off the already-created container and returns an empty response on success.</li>
+            <li><strong class="text-ink font-medium">StatusContainer:</strong> Takes a container ID; returns its full status (ID, name, state enum, PID, creation/start/finish timestamps, and rootfs/command metadata).</li>
+            <li><strong class="text-ink font-medium">StopContainer:</strong> Takes a container ID (and optional signal/timeout); stops the running container.</li>
+            <li><strong class="text-ink font-medium">DeleteContainer:</strong> Takes a container ID; removes a stopped container from <span class="font-mono text-[0.88em]">runc</span> and deletes its bundle and state from disk.</li>
+            <li><strong class="text-ink font-medium">ListContainers:</strong> Takes an empty request (or optional filter); returns a list of container status objects for every managed container.</li>
+          </ul>
+        </div>
+
+        <div>
+          <label class="flex items-start gap-3.5 cursor-pointer group">
+            <input type="checkbox" data-step="p4-2" class="mt-1.5 h-4 w-4 accent-stone-900 shrink-0 cursor-pointer">
+            <span>
+              <strong class="font-medium text-ink group-has-[:checked]:line-through group-has-[:checked]:text-muted">Generate the Go structs and gRPC stubs with protoc.</strong>
+              <span class="block text-muted mt-1">
+                Run the command below from the root of your repository. It produces two files next to your <span class="font-mono text-[0.88em]">.proto</span> file: <span class="font-mono text-[0.88em]">conman.pb.go</span> (all your Go message structs and enums) and <span class="font-mono text-[0.88em]">conman_grpc.pb.go</span> (the server interface your daemon must implement, plus the client stub your CLI will call). Never edit these generated files by hand—re-run <span class="font-mono text-[0.88em]">protoc</span> whenever your <span class="font-mono text-[0.88em]">.proto</span> changes.
+              </span>
+            </span>
+          </label>
+          <pre class="font-mono text-[13.5px] leading-relaxed pl-5 border-l border-hairline bg-transparent overflow-x-auto my-4 ml-7 text-ink">protoc \
+  --go_out=. \
+  --go_opt=paths=source_relative \
+  --go-grpc_out=. \
+  --go-grpc_opt=paths=source_relative \
+  api/conman/v1/conman.proto</pre>
+        </div>
+      </div>
+    </section>
+
+    <hr class="border-hairline mb-14">
+
+    <!-- Section 6: Phase 5 -->
+    <section id="phase-5" class="mb-14 scroll-mt-10">
+      <p class="font-mono text-xs uppercase tracking-widest text-muted mb-2">Section 6 &middot; Phase 5</p>
+      <h2 class="font-serif text-2xl sm:text-3xl font-medium tracking-tight mb-5">
+        Implementing <span class="font-mono text-[0.9em]">storage.ContainerStore</span>
+      </h2>
+      <p class="mb-6">
+        If <span class="font-mono text-[0.88em]">conmand</span> crashes or restarts, everything in RAM disappears. <span class="font-mono text-[0.88em]">ContainerStore</span> gives your daemon durable memory on disk and manages the OCI bundle directory for every container.
+      </p>
+
+      <div class="space-y-7">
+        <label class="flex items-start gap-3.5 cursor-pointer group">
+          <input type="checkbox" data-step="p5-1" class="mt-1.5 h-4 w-4 accent-stone-900 shrink-0 cursor-pointer">
+          <span>
+            <strong class="font-medium text-ink group-has-[:checked]:line-through group-has-[:checked]:text-muted">Job 1: Assemble the OCI bundle on disk.</strong>
+            <span class="block text-muted mt-1">
+              Store each container under a predictable root directory, such as <span class="font-mono text-[0.88em]">/var/lib/conman/containers/&lt;id&gt;/</span>. Inside it, create a <span class="font-mono text-[0.88em]">bundle/</span> folder containing: (1) a copy of the user-supplied <span class="font-mono text-[0.88em]">rootfs/</span> so each container has its own isolated filesystem, and (2) a customized <span class="font-mono text-[0.88em]">config.json</span> built from the OCI spec defaults with the user’s command, arguments, readonly flag, and <span class="font-mono text-[0.88em]">terminal: false</span> (since v0.0.1 runs detached background processes rather than interactive TTYs).
+            </span>
+          </span>
+        </label>
+
+        <label class="flex items-start gap-3.5 cursor-pointer group">
+          <input type="checkbox" data-step="p5-2" class="mt-1.5 h-4 w-4 accent-stone-900 shrink-0 cursor-pointer">
+          <span>
+            <strong class="font-medium text-ink group-has-[:checked]:line-through group-has-[:checked]:text-muted">Job 2: Persist container state using atomic file writes.</strong>
+            <span class="block text-muted mt-1">
+              Save each container’s metadata (ID, name, state, timestamps, bundle path) to a JSON file next to <span class="font-mono text-[0.88em]">bundle/</span>. <strong>Never overwrite the JSON file directly in place</strong>—if the process crashes halfway through writing, you will be left with a half-written, corrupted file. Instead, perform an <em>atomic write</em>: write the full JSON to a temporary file in the same directory, call <span class="font-mono text-[0.88em]">Sync()</span> (<span class="font-mono text-[0.88em]">fsync</span>) to flush it to disk, close it, and call <span class="font-mono text-[0.88em]">os.Rename()</span> to swap it over the target filename in one indivisible filesystem operation.
+            </span>
+          </span>
+        </label>
+
+        <label class="flex items-start gap-3.5 cursor-pointer group">
+          <input type="checkbox" data-step="p5-3" class="mt-1.5 h-4 w-4 accent-stone-900 shrink-0 cursor-pointer">
+          <span>
+            <strong class="font-medium text-ink group-has-[:checked]:line-through group-has-[:checked]:text-muted">Support startup loading and clean deletion.</strong>
+            <span class="block text-muted mt-1">
+              Add a method that scans <span class="font-mono text-[0.88em]">/var/lib/conman/containers/</span> when <span class="font-mono text-[0.88em]">conmand</span> boots and loads every valid state file back into memory. Also add a delete method that cleanly removes the entire <span class="font-mono text-[0.88em]">&lt;id&gt;</span> directory once a container is deleted or when a failed creation is rolled back.
+            </span>
+          </span>
+        </label>
+      </div>
+    </section>
+
+    <hr class="border-hairline mb-14">
+
+    <!-- Section 7: Phase 6 -->
+    <section id="phase-6" class="mb-14 scroll-mt-10">
+      <p class="font-mono text-xs uppercase tracking-widest text-muted mb-2">Section 7 &middot; Phase 6</p>
+      <h2 class="font-serif text-2xl sm:text-3xl font-medium tracking-tight mb-5">
+        Implementing <span class="font-mono text-[0.9em]">oci.runcRuntime</span>
+      </h2>
+      <p class="mb-6">
+        Keep all <span class="font-mono text-[0.88em]">os/exec</span> subprocess calls inside <span class="font-mono text-[0.88em]">pkg/oci</span> behind a small <span class="font-mono text-[0.88em]">oci.Runtime</span> interface with five methods: <span class="font-mono text-[0.88em]">Create</span>, <span class="font-mono text-[0.88em]">Start</span>, <span class="font-mono text-[0.88em]">State</span>, <span class="font-mono text-[0.88em]">Kill</span>, and <span class="font-mono text-[0.88em]">Delete</span>.
+      </p>
+
+      <div class="space-y-7">
+        <label class="flex items-start gap-3.5 cursor-pointer group">
+          <input type="checkbox" data-step="p6-1" class="mt-1.5 h-4 w-4 accent-stone-900 shrink-0 cursor-pointer">
+          <span>
+            <strong class="font-medium text-ink group-has-[:checked]:line-through group-has-[:checked]:text-muted">Understand create vs. start in runc.</strong>
+            <span class="block text-muted mt-1">
+              Unlike <span class="font-mono text-[0.88em]">runc run</span>, container managers split creation into two steps: <span class="font-mono text-[0.88em]">runc create --bundle &lt;path&gt; &lt;id&gt;</span> sets up the Linux namespaces, mounts, and cgroups and then <em>pauses</em> right before executing the user’s binary. Later, <span class="font-mono text-[0.88em]">runc start &lt;id&gt;</span> unblocks it and actually runs the process. This lets you inspect or configure networking between create and start.
+            </span>
+          </span>
+        </label>
+
+        <label class="flex items-start gap-3.5 cursor-pointer group">
+          <input type="checkbox" data-step="p6-2" class="mt-1.5 h-4 w-4 accent-stone-900 shrink-0 cursor-pointer">
+          <span>
+            <strong class="font-medium text-ink group-has-[:checked]:line-through group-has-[:checked]:text-muted">Parse live status from runc state.</strong>
+            <span class="block text-muted mt-1">
+              Running <span class="font-mono text-[0.88em]">runc state &lt;id&gt;</span> prints a JSON document to stdout containing the container’s real kernel PID and current OCI status (<span class="font-mono text-[0.88em]">created</span>, <span class="font-mono text-[0.88em]">running</span>, or <span class="font-mono text-[0.88em]">stopped</span>). Unmarshal that JSON into a Go struct so your orchestrator can always ask <span class="font-mono text-[0.88em]">runc</span> for the ground truth.
+            </span>
+          </span>
+        </label>
+
+        <label class="flex items-start gap-3.5 cursor-pointer group">
+          <input type="checkbox" data-step="p6-3" class="mt-1.5 h-4 w-4 accent-stone-900 shrink-0 cursor-pointer">
+          <span>
+            <strong class="font-medium text-ink group-has-[:checked]:line-through group-has-[:checked]:text-muted">Watch out for common pitfalls and understand the shim trade-off.</strong>
+            <span class="block text-muted mt-1">
+              Always capture <span class="font-mono text-[0.88em]">stderr</span> when invoking <span class="font-mono text-[0.88em]">runc</span> and include it in returned errors—otherwise debugging why <span class="font-mono text-[0.88em]">runc</span> failed is guesswork. Remember that <span class="font-mono text-[0.88em]">runc</span> must run as root. Finally, note why v0.0.1 does not support re-attaching to container logs or capturing exit codes while <span class="font-mono text-[0.88em]">conmand</span> is down: solving that requires a per-container <em>runtime shim</em> process (like <span class="font-mono text-[0.88em]">containerd-shim</span>), which is intentionally left for later iterations.
+            </span>
+          </span>
+        </label>
+      </div>
+    </section>
+
+    <hr class="border-hairline mb-14">
+
+    <!-- Section 8: Phase 7 -->
+    <section id="phase-7" class="mb-14 scroll-mt-10">
+      <p class="font-mono text-xs uppercase tracking-widest text-muted mb-2">Section 8 &middot; Phase 7</p>
+      <h2 class="font-serif text-2xl sm:text-3xl font-medium tracking-tight mb-5">
+        Implementing <span class="font-mono text-[0.9em]">cri.RuntimeService</span>
+      </h2>
+      <p class="mb-6">
+        <span class="font-mono text-[0.88em]">RuntimeService</span> is the brain of <span class="font-mono text-[0.88em]">conman</span>. It coordinates <span class="font-mono text-[0.88em]">ContainerStore</span> and <span class="font-mono text-[0.88em]">oci.Runtime</span> while protecting against race conditions, half-finished failures, and stale state after restarts.
+      </p>
+
+      <div class="space-y-7">
+        <label class="flex items-start gap-3.5 cursor-pointer group">
+          <input type="checkbox" data-step="p7-1" class="mt-1.5 h-4 w-4 accent-stone-900 shrink-0 cursor-pointer">
+          <span>
+            <strong class="font-medium text-ink group-has-[:checked]:line-through group-has-[:checked]:text-muted">Protect shared state with a mutex.</strong>
+            <span class="block text-muted mt-1">
+              gRPC handles incoming requests concurrently on separate goroutines. Without a lock (<span class="font-mono text-[0.88em]">sync.Mutex</span> or <span class="font-mono text-[0.88em]">sync.RWMutex</span>), two clients calling <span class="font-mono text-[0.88em]">CreateContainer</span> with the same name at the exact same millisecond could both pass the uniqueness check and corrupt each other’s state.
+            </span>
+          </span>
+        </label>
+
+        <label class="flex items-start gap-3.5 cursor-pointer group">
+          <input type="checkbox" data-step="p7-2" class="mt-1.5 h-4 w-4 accent-stone-900 shrink-0 cursor-pointer">
+          <span>
+            <strong class="font-medium text-ink group-has-[:checked]:line-through group-has-[:checked]:text-muted">Use optimistic claim-and-rollback on failures.</strong>
+            <span class="block text-muted mt-1">
+              During creation, generate the container ID and reserve the container name upfront. Next, assemble the bundle on disk, persist the initial state, and invoke <span class="font-mono text-[0.88em]">runc create</span>. If any of those downstream steps fail, roll back cleanly: release the reserved name, delete the partially created bundle directory, and return the error so no “ghost” containers are left behind.
+            </span>
+          </span>
+        </label>
+
+        <label class="flex items-start gap-3.5 cursor-pointer group">
+          <input type="checkbox" data-step="p7-3" class="mt-1.5 h-4 w-4 accent-stone-900 shrink-0 cursor-pointer">
+          <span>
+            <strong class="font-medium text-ink group-has-[:checked]:line-through group-has-[:checked]:text-muted">Reconcile disk state against live runc state on boot.</strong>
+            <span class="block text-muted mt-1">
+              When <span class="font-mono text-[0.88em]">RuntimeService</span> initializes, load all saved containers from <span class="font-mono text-[0.88em]">ContainerStore</span>, then loop through each one and call <span class="font-mono text-[0.88em]">runc state</span>. If a container is still running in the kernel, keep it <span class="font-mono text-[0.88em]">RUNNING</span>. If it exited while <span class="font-mono text-[0.88em]">conmand</span> was down (or <span class="font-mono text-[0.88em]">runc</span> no longer knows about it), update its persisted status to <span class="font-mono text-[0.88em]">STOPPED</span> before accepting client traffic.
+            </span>
+          </span>
+        </label>
+      </div>
+    </section>
+
+    <hr class="border-hairline mb-14">
+
+    <!-- Section 9: Phase 8 -->
+    <section id="phase-8" class="mb-14 scroll-mt-10">
+      <p class="font-mono text-xs uppercase tracking-widest text-muted mb-2">Section 9 &middot; Phase 8</p>
+      <h2 class="font-serif text-2xl sm:text-3xl font-medium tracking-tight mb-5">
+        Wiring <span class="font-mono text-[0.9em]">server</span>, <span class="font-mono text-[0.9em]">conmand</span> &amp; <span class="font-mono text-[0.9em]">conmanctl</span>
+      </h2>
+      <p class="mb-6">
+        Because all the hard work lives in <span class="font-mono text-[0.88em]">storage</span>, <span class="font-mono text-[0.88em]">oci</span>, and <span class="font-mono text-[0.88em]">cri</span>, the outermost server and CLI layers should stay thin and straightforward.
+      </p>
+
+      <div class="space-y-8">
+        <label class="flex items-start gap-3.5 cursor-pointer group">
+          <input type="checkbox" data-step="p8-1" class="mt-1.5 h-4 w-4 accent-stone-900 shrink-0 cursor-pointer">
+          <span>
+            <strong class="font-medium text-ink group-has-[:checked]:line-through group-has-[:checked]:text-muted">Implement server.conmanServer as a thin gRPC adapter.</strong>
+            <span class="block text-muted mt-1">
+              Embed the generated unimplemented server struct from <span class="font-mono text-[0.88em]">conman_grpc.pb.go</span> and implement each RPC method by logging the incoming request, delegating almost 1-to-1 to <span class="font-mono text-[0.88em]">cri.RuntimeService</span>, and returning the protobuf response or gRPC error.
+            </span>
+          </span>
+        </label>
+
+        <label class="flex items-start gap-3.5 cursor-pointer group">
+          <input type="checkbox" data-step="p8-2" class="mt-1.5 h-4 w-4 accent-stone-900 shrink-0 cursor-pointer">
+          <span>
+            <strong class="font-medium text-ink group-has-[:checked]:line-through group-has-[:checked]:text-muted">Wire cmd/conmand/main.go in startup order.</strong>
+            <span class="block text-muted mt-1">
+              Initialize <span class="font-mono text-[0.88em]">ContainerStore</span> &rarr; initialize <span class="font-mono text-[0.88em]">runcRuntime</span> &rarr; create <span class="font-mono text-[0.88em]">RuntimeService</span> (triggering startup reconciliation) &rarr; create <span class="font-mono text-[0.88em]">conmanServer</span> &rarr; open a Unix domain socket listener (e.g., <span class="font-mono text-[0.88em]">/run/conman.sock</span>, removing any stale socket file first) or a localhost TCP port &rarr; register the service on <span class="font-mono text-[0.88em]">grpc.NewServer()</span> and call <span class="font-mono text-[0.88em]">Serve()</span>.
+            </span>
+          </span>
+        </label>
+
+        <label class="flex items-start gap-3.5 cursor-pointer group">
+          <input type="checkbox" data-step="p8-3" class="mt-1.5 h-4 w-4 accent-stone-900 shrink-0 cursor-pointer">
+          <span>
+            <strong class="font-medium text-ink group-has-[:checked]:line-through group-has-[:checked]:text-muted">Wire cmd/conmanctl/main.go as a thin CLI client.</strong>
+            <span class="block text-muted mt-1">
+              Parse subcommands (<span class="font-mono text-[0.88em]">container create</span>, <span class="font-mono text-[0.88em]">start</span>, <span class="font-mono text-[0.88em]">status</span>, <span class="font-mono text-[0.88em]">stop</span>, <span class="font-mono text-[0.88em]">delete</span>, <span class="font-mono text-[0.88em]">list</span>), dial the daemon’s socket/address using the generated gRPC client stub, invoke the matching RPC, and pretty-print the JSON response.
+            </span>
+          </span>
+        </label>
+
+        <div>
+          <label class="flex items-start gap-3.5 cursor-pointer group">
+            <input type="checkbox" data-step="p8-4" class="mt-1.5 h-4 w-4 accent-stone-900 shrink-0 cursor-pointer">
+            <span>
+              <strong class="font-medium text-ink group-has-[:checked]:line-through group-has-[:checked]:text-muted">Compile both binaries.</strong>
+              <span class="block text-muted mt-1">
+                Build the daemon and CLI into a local <span class="font-mono text-[0.88em]">bin/</span> folder from the root of your repository.
+              </span>
+            </span>
+          </label>
+          <pre class="font-mono text-[13.5px] leading-relaxed pl-5 border-l border-hairline bg-transparent overflow-x-auto my-4 ml-7 text-ink">go build -o bin/conmand ./cmd/conmand
+go build -o bin/conmanctl ./cmd/conmanctl</pre>
+        </div>
+      </div>
+    </section>
+
+    <hr class="border-hairline mb-14">
+
+    <!-- Section 10: Phase 9 -->
+    <section id="phase-9" class="mb-14 scroll-mt-10">
+      <p class="font-mono text-xs uppercase tracking-widest text-muted mb-2">Section 10 &middot; Phase 9</p>
+      <h2 class="font-serif text-2xl sm:text-3xl font-medium tracking-tight mb-5">
+        End-to-End Verification &amp; Restart Resilience Test
+      </h2>
+      <p class="mb-6">
+        This is the defining test of a real container manager: proving that a container keeps running even if the manager daemon dies, and that the daemon rediscovers it when restarted.
+      </p>
+
+      <div class="space-y-8">
+        <div>
+          <label class="flex items-start gap-3.5 cursor-pointer group">
+            <input type="checkbox" data-step="p9-1" class="mt-1.5 h-4 w-4 accent-stone-900 shrink-0 cursor-pointer">
+            <span>
+              <strong class="font-medium text-ink group-has-[:checked]:line-through group-has-[:checked]:text-muted">Start conmand in Terminal 1.</strong>
+              <span class="block text-muted mt-1">
+                Launch the daemon as root and leave it running in the foreground so you can watch its logs.
+              </span>
+            </span>
+          </label>
+          <pre class="font-mono text-[13.5px] leading-relaxed pl-5 border-l border-hairline bg-transparent overflow-x-auto my-4 ml-7 text-ink">sudo ./bin/conmand</pre>
+        </div>
+
+        <div>
+          <label class="flex items-start gap-3.5 cursor-pointer group">
+            <input type="checkbox" data-step="p9-2" class="mt-1.5 h-4 w-4 accent-stone-900 shrink-0 cursor-pointer">
+            <span>
+              <strong class="font-medium text-ink group-has-[:checked]:line-through group-has-[:checked]:text-muted">Create and start a long-running container in Terminal 2.</strong>
+              <span class="block text-muted mt-1">
+                Point <span class="font-mono text-[0.88em]">conmanctl</span> at the Alpine <span class="font-mono text-[0.88em]">rootfs</span> you extracted earlier and run <span class="font-mono text-[0.88em]">/bin/sleep 100</span>. Confirm its state moves from <span class="font-mono text-[0.88em]">CREATED</span> to <span class="font-mono text-[0.88em]">RUNNING</span>.
+              </span>
+            </span>
+          </label>
+          <pre class="font-mono text-[13.5px] leading-relaxed pl-5 border-l border-hairline bg-transparent overflow-x-auto my-4 ml-7 text-ink">sudo ./bin/conmanctl container create --name sleeper --rootfs /tmp/mycontainer/rootfs -- /bin/sleep 100
+sudo ./bin/conmanctl container status &lt;container-id&gt;
+sudo ./bin/conmanctl container start &lt;container-id&gt;
+sudo ./bin/conmanctl container status &lt;container-id&gt;</pre>
+        </div>
+
+        <div>
+          <label class="flex items-start gap-3.5 cursor-pointer group">
+            <input type="checkbox" data-step="p9-3" class="mt-1.5 h-4 w-4 accent-stone-900 shrink-0 cursor-pointer">
+            <span>
+              <strong class="font-medium text-ink group-has-[:checked]:line-through group-has-[:checked]:text-muted">Kill conmand, restart it, and verify state survived.</strong>
+              <span class="block text-muted mt-1">
+                Press <span class="font-mono text-[0.88em]">Ctrl+C</span> in Terminal 1 to kill <span class="font-mono text-[0.88em]">conmand</span> while the container is still sleeping. Immediately start <span class="font-mono text-[0.88em]">sudo ./bin/conmand</span> again, then list containers from Terminal 2. If <span class="font-mono text-[0.88em]">sleeper</span> is still reported as <span class="font-mono text-[0.88em]">RUNNING</span>, your disk store and <span class="font-mono text-[0.88em]">runc</span> reconciliation worked.
+              </span>
+            </span>
+          </label>
+          <pre class="font-mono text-[13.5px] leading-relaxed pl-5 border-l border-hairline bg-transparent overflow-x-auto my-4 ml-7 text-ink"># Terminal 1: press Ctrl+C, then restart:
+sudo ./bin/conmand
+
+# Terminal 2: verify the container is still RUNNING:
+sudo ./bin/conmanctl container list</pre>
+        </div>
+
+        <div>
+          <label class="flex items-start gap-3.5 cursor-pointer group">
+            <input type="checkbox" data-step="p9-4" class="mt-1.5 h-4 w-4 accent-stone-900 shrink-0 cursor-pointer">
+            <span>
+              <strong class="font-medium text-ink group-has-[:checked]:line-through group-has-[:checked]:text-muted">Stop, delete, and clean up.</strong>
+              <span class="block text-muted mt-1">
+                Stop and delete the container via <span class="font-mono text-[0.88em]">conmanctl</span>. If anything gets stuck while debugging, you can always force-clean <span class="font-mono text-[0.88em]">runc</span> and wipe the state directory directly.
+              </span>
+            </span>
+          </label>
+          <pre class="font-mono text-[13.5px] leading-relaxed pl-5 border-l border-hairline bg-transparent overflow-x-auto my-4 ml-7 text-ink"># Normal teardown
+sudo ./bin/conmanctl container stop &lt;container-id&gt;
+sudo ./bin/conmanctl container delete &lt;container-id&gt;
+
+# Emergency / fresh-start cleanup
+sudo runc list
+sudo runc delete -f &lt;container-id&gt;
+sudo rm -rf /var/lib/conman /run/conman.sock</pre>
+        </div>
+      </div>
+    </section>
+
+    <hr class="border-hairline mb-14">
+
+    <!-- Section 11: Glossary -->
+    <section id="glossary" class="mb-14 scroll-mt-10">
+      <p class="font-mono text-xs uppercase tracking-widest text-muted mb-2">Section 11</p>
+      <h2 class="font-serif text-2xl sm:text-3xl font-medium tracking-tight mb-6">
+        Plain-English Glossary
+      </h2>
+      <dl class="space-y-4">
+        <div>
+          <dt class="font-medium text-ink">Daemon</dt>
+          <dd class="text-muted">A long-running background server process (like <span class="font-mono text-[0.88em]">conmand</span> or <span class="font-mono text-[0.88em]">dockerd</span>) that waits for client requests and manages system resources continuously.</dd>
+        </div>
+        <div>
+          <dt class="font-medium text-ink">IPC (Inter-Process Communication)</dt>
+          <dd class="text-muted">Any mechanism that lets two separate programs talk to each other—here, <span class="font-mono text-[0.88em]">conmanctl</span> talking to <span class="font-mono text-[0.88em]">conmand</span> over a Unix domain socket or localhost TCP port.</dd>
+        </div>
+        <div>
+          <dt class="font-medium text-ink">gRPC</dt>
+          <dd class="text-muted">Google’s high-performance Remote Procedure Call framework. It lets a client call a function on a server as if it were a local Go method, handling HTTP/2 transport and binary encoding automatically.</dd>
+        </div>
+        <div>
+          <dt class="font-medium text-ink">Protocol Buffers (<span class="font-mono text-[0.9em]">protoc</span>)</dt>
+          <dd class="text-muted">A language-neutral format (<span class="font-mono text-[0.88em]">.proto</span> files) for defining structured data and RPC services. The <span class="font-mono text-[0.88em]">protoc</span> compiler turns those definitions into Go structs and gRPC client/server code.</dd>
+        </div>
+        <div>
+          <dt class="font-medium text-ink">OCI Runtime</dt>
+          <dd class="text-muted">A low-level tool (like <span class="font-mono text-[0.88em]">runc</span> or <span class="font-mono text-[0.88em]">crun</span>) that follows the Open Container Initiative runtime specification to create and run a single Linux container from an OCI bundle.</dd>
+        </div>
+        <div>
+          <dt class="font-medium text-ink">OCI Bundle</dt>
+          <dd class="text-muted">A directory on disk containing a <span class="font-mono text-[0.88em]">rootfs/</span> folder and a <span class="font-mono text-[0.88em]">config.json</span> file—everything <span class="font-mono text-[0.88em]">runc</span> needs to launch a container.</dd>
+        </div>
+        <div>
+          <dt class="font-medium text-ink">Rootfs (Root Filesystem)</dt>
+          <dd class="text-muted">A directory tree containing a Linux OS’s files (<span class="font-mono text-[0.88em]">/bin</span>, <span class="font-mono text-[0.88em]">/etc</span>, <span class="font-mono text-[0.88em]">/lib</span>, etc.) that becomes the container’s <span class="font-mono text-[0.88em]">/</span> root directory when it runs.</dd>
+        </div>
+        <div>
+          <dt class="font-medium text-ink">Namespaces &amp; Cgroups</dt>
+          <dd class="text-muted">Two Linux kernel features that make containers possible: <em>namespaces</em> isolate what a process can see (PIDs, filesystems, network), while <em>cgroups</em> limit how many resources (CPU, RAM) it can use.</dd>
+        </div>
+        <div>
+          <dt class="font-medium text-ink">Atomic Write</dt>
+          <dd class="text-muted">Writing new file contents to a temporary file, flushing it to disk (<span class="font-mono text-[0.88em]">fsync</span>), and renaming it over the target file—guaranteeing the file is never left half-written if the program crashes.</dd>
+        </div>
+        <div>
+          <dt class="font-medium text-ink">Runtime Shim</dt>
+          <dd class="text-muted">A tiny, per-container helper process that sits between a container manager and the container itself to hold open stdin/stdout/stderr pipes and record exit codes even if the main daemon restarts.</dd>
+        </div>
+      </dl>
+    </section>
+
+    <!-- Footer -->
+    <footer class="border-t border-hairline pt-8 text-sm text-muted flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <p>Based on Ivan Velichko’s <span class="italic">conman &ndash; [the] Container Manager: Inception</span> (iximiuz Labs).</p>
+      <p class="font-mono text-xs">Progress saved locally</p>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'conman-walkthrough-progress-v2';
+      const checkboxes = Array.from(document.querySelectorAll('input[type="checkbox"][data-step]'));
+      const progressLabel = document.getElementById('progress-label');
+      const resetButton = document.getElementById('reset-progress');
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          return raw ? JSON.parse(raw) : {};
+        } catch (err) {
+          return {};
+        }
+      }
+
+      function saveState(state) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (err) {
+          // Ignore storage quota or privacy-mode errors
+        }
+      }
+
+      function updateLabel() {
+        const done = checkboxes.filter(cb => cb.checked).length;
+        progressLabel.textContent = `${done} / ${checkboxes.length} steps completed`;
+      }
+
+      const state = loadState();
+      checkboxes.forEach(cb => {
+        const id = cb.getAttribute('data-step');
+        cb.checked = Boolean(state[id]);
+        cb.addEventListener('change', () => {
+          state[id] = cb.checked;
+          saveState(state);
+          updateLabel();
+        });
+      });
+
+      resetButton.addEventListener('click', () => {
+        checkboxes.forEach(cb => {
+          cb.checked = false;
+        });
+        saveState({});
+        updateLabel();
+      });
+
+      updateLabel();
+    })();
+  </script>
+</body>
+</html>
