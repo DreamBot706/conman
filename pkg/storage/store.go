@@ -6,10 +6,90 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"time"
 )
 
 type ContainerStore struct {
 	baseDir string
+}
+
+type ContainerRecord struct {
+	id             string
+	pid            int32
+	name           string
+	createdAt      int64
+	startedAt      int64
+	finishedAt     int64
+	containerState string
+	bundlePath     string
+}
+
+func atomicWriteFile(statePath string, data []byte) error {
+	// Create a temp file in the same directory
+	tmp, err := os.CreateTemp(filepath.Dir(statePath), ".state-*.tmp")
+	if err != nil {
+		return err
+	}
+
+	// remove the temporary file when the function exits
+	// defer schedules code to run right before function exits regardless of which return line gets hit
+	defer os.Remove(tmp.Name())
+	closed := false
+	defer func() {
+		if !closed {
+			_ = tmp.Close()
+		}
+	}()
+
+	// Write data into the temp file
+	if _, err := tmp.Write(data); err != nil {
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		return err
+	}
+
+	// Close file
+	closed = true
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+
+	// Rename the temp file
+	return os.Rename(tmp.Name(), statePath)
+}
+
+func (s *ContainerStore) Save(record ContainerRecord) error {
+	config := make(map[string]any)
+
+	config["ID"] = record.id
+	config["PID"] = record.pid
+	config["Name"] = record.name
+	config["Created At"] = time.Unix(record.createdAt, 0).UTC()
+	config["Started At"] = time.Unix(record.startedAt, 0).UTC()
+	config["Finished At"] = time.Unix(record.finishedAt, 0).UTC()
+	config["State"] = record.containerState
+	config["Bundle Path"] = record.bundlePath
+
+	// Build the target file path
+	dirPath := filepath.Join(s.baseDir, record.id)
+	filePath := filepath.Join(dirPath, "state.json")
+
+	if err := os.MkdirAll(dirPath, 0755); err != nil {
+		return errors.New("Problem in creating directory")
+	}
+
+	// Convert map to formatted JSON bytes
+	jsonBytes, err := json.MarshalIndent(config, "", "  ")
+	if err != nil {
+		return errors.New("Error in creating JSON")
+	}
+
+	// Atomic write it onto a file
+	if err := atomicWriteFile(filePath, jsonBytes); err != nil {
+		return errors.New("Failed to do atomic write")
+	}
+	return nil
 }
 
 func (s *ContainerStore) AssembleBundle(id string, rootfsPath string, args []string, readonly bool) (string, error) {
