@@ -1,78 +1,53 @@
 package storage
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 )
 
 type ContainerStore struct {
 	baseDir string
 }
 
-func (s *ContainerStore) AssembleBundle(id string, rootfsPath string, args []string, readonly bool) (_ string, err error) {
-	if !filepath.IsLocal(id) || id == "." || filepath.Base(id) != id {
-		return "", fmt.Errorf("invalid container ID %q", id)
-	}
-	if len(args) == 0 || args[0] == "" {
-		return "", errors.New("container command must include an executable")
+func (s *ContainerStore) AssembleBundle(id string, rootfsPath string, args []string, readonly bool) (string, error) {
+	// Create a directory at the bundle path
+	bundlePath := filepath.Join(s.baseDir, id, "bundle")
+	if err := os.MkdirAll(bundlePath, 0755); err != nil {
+		return "", err
 	}
 
+	// Check validity of rootfs path and copy it over to bundlepath
 	rootfsInfo, err := os.Stat(rootfsPath)
+	rootfsCopyPath := filepath.Join(bundlePath, "rootfs")
 	if err != nil {
-		return "", fmt.Errorf("inspect rootfs %q: %w", rootfsPath, err)
+		return "", err
 	}
 	if !rootfsInfo.IsDir() {
-		return "", fmt.Errorf("rootfs %q is not a directory", rootfsPath)
+		return "", errors.New("rootfs path is not a directory")
+	}
+	if err := os.CopyFS(rootfsCopyPath, os.DirFS(rootfsPath)); err != nil {
+		return "", err
 	}
 
-	containerPath := filepath.Join(s.baseDir, id)
-	if err := os.MkdirAll(containerPath, 0755); err != nil {
-		return "", fmt.Errorf("create container directory %q: %w", containerPath, err)
-	}
-	bundlePath := filepath.Join(containerPath, "bundle")
-	if err := os.Mkdir(bundlePath, 0755); err != nil {
-		return "", fmt.Errorf("create bundle directory %q: %w", bundlePath, err)
+	// Create default config.json at bundlepath
+	cmd := exec.Command("runc", "spec")
+	cmd.Dir = bundlePath
+	if err := cmd.Run(); err != nil {
+		return "", err
 	}
 
-	// This call owns the bundle directory only after Mkdir succeeds.
-	defer func() {
-		if err != nil {
-			if cleanupErr := os.RemoveAll(bundlePath); cleanupErr != nil {
-				err = errors.Join(err, fmt.Errorf("remove incomplete bundle %q: %w", bundlePath, cleanupErr))
-			}
-		}
-	}()
-
-	// Archive mode preserves permissions and links within the rootfs.
-	rootfsContents := rootfsPath + string(filepath.Separator) + "."
-	rootfsCopyPath := filepath.Join(bundlePath, "rootfs")
-	copyRootfs := exec.Command("cp", "-a", "--", rootfsContents, rootfsCopyPath)
-	if output, err := copyRootfs.CombinedOutput(); err != nil {
-		return "", fmt.Errorf("copy rootfs %q: %w: %s", rootfsPath, err, strings.TrimSpace(string(output)))
-	}
-
-	spec := exec.Command("runc", "spec")
-	spec.Dir = bundlePath
-	if output, err := spec.CombinedOutput(); err != nil {
-		return "", fmt.Errorf("generate OCI config in %q: %w: %s", bundlePath, err, strings.TrimSpace(string(output)))
-	}
-
+	// Edit the config.json
 	configPath := filepath.Join(bundlePath, "config.json")
+	var config map[string]any
 	rawBytes, err := os.ReadFile(configPath)
 	if err != nil {
-		return "", fmt.Errorf("read OCI config: %w", err)
+		return "", err
 	}
-	decoder := json.NewDecoder(bytes.NewReader(rawBytes))
-	decoder.UseNumber()
-	var config map[string]any
-	if err := decoder.Decode(&config); err != nil {
-		return "", fmt.Errorf("decode OCI config: %w", err)
+	if err := json.Unmarshal(rawBytes, &config); err != nil {
+		return "", err
 	}
 
 	root, rootOK := config["root"].(map[string]any)
@@ -85,12 +60,13 @@ func (s *ContainerStore) AssembleBundle(id string, rootfsPath string, args []str
 	process["args"] = args
 	process["terminal"] = false
 
+	// Write back to the config.json
 	updated, err := json.MarshalIndent(config, "", "  ")
 	if err != nil {
-		return "", fmt.Errorf("encode OCI config: %w", err)
+		return "", err
 	}
 	if err := os.WriteFile(configPath, updated, 0644); err != nil {
-		return "", fmt.Errorf("write OCI config: %w", err)
+		return "", err
 	}
 
 	return bundlePath, nil
