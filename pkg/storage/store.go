@@ -3,10 +3,10 @@ package storage
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"time"
 )
 
 type ContainerStore struct {
@@ -14,14 +14,14 @@ type ContainerStore struct {
 }
 
 type ContainerRecord struct {
-	id             string
-	pid            int32
-	name           string
-	createdAt      int64
-	startedAt      int64
-	finishedAt     int64
-	containerState string
-	bundlePath     string
+	ID         string `json:"id"`
+	PID        int32  `json:"pid"`
+	Name       string `json:"name"`
+	CreatedAt  int64  `json:"created_at"`
+	StartedAt  int64  `json:"started_at"`
+	FinishedAt int64  `json:"finished_at"`
+	State      string `json:"state"`
+	BundlePath string `json:"bundle_path"`
 }
 
 func atomicWriteFile(statePath string, data []byte) error {
@@ -60,27 +60,16 @@ func atomicWriteFile(statePath string, data []byte) error {
 }
 
 func (s *ContainerStore) Save(record ContainerRecord) error {
-	config := make(map[string]any)
-
-	config["ID"] = record.id
-	config["PID"] = record.pid
-	config["Name"] = record.name
-	config["Created At"] = time.Unix(record.createdAt, 0).UTC()
-	config["Started At"] = time.Unix(record.startedAt, 0).UTC()
-	config["Finished At"] = time.Unix(record.finishedAt, 0).UTC()
-	config["State"] = record.containerState
-	config["Bundle Path"] = record.bundlePath
-
 	// Build the target file path
-	dirPath := filepath.Join(s.baseDir, record.id)
+	dirPath := filepath.Join(s.baseDir, record.ID)
 	filePath := filepath.Join(dirPath, "state.json")
 
 	if err := os.MkdirAll(dirPath, 0755); err != nil {
 		return errors.New("Problem in creating directory")
 	}
 
-	// Convert map to formatted JSON bytes
-	jsonBytes, err := json.MarshalIndent(config, "", "  ")
+	// Convert the record to formatted JSON bytes
+	jsonBytes, err := json.MarshalIndent(record, "", "  ")
 	if err != nil {
 		return errors.New("Error in creating JSON")
 	}
@@ -150,4 +139,61 @@ func (s *ContainerStore) AssembleBundle(id string, rootfsPath string, args []str
 	}
 
 	return bundlePath, nil
+}
+
+func (s *ContainerStore) LoadAll() ([]ContainerRecord, error) {
+	// A fresh store may not have a directory yet.
+	entries, err := os.ReadDir(s.baseDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read container directory %q: %w", s.baseDir, err)
+	}
+
+	var records []ContainerRecord
+	var loadErrors []error
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+
+		// A container directory may exist before its first save.
+		statePath := filepath.Join(s.baseDir, entry.Name(), "state.json")
+		data, err := os.ReadFile(statePath)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			loadErrors = append(loadErrors, fmt.Errorf("read %q: %w", statePath, err))
+			continue
+		}
+
+		var record ContainerRecord
+		if err := json.Unmarshal(data, &record); err != nil {
+			loadErrors = append(loadErrors, fmt.Errorf("decode %q: %w", statePath, err))
+			continue
+		}
+		if record.ID != entry.Name() {
+			loadErrors = append(loadErrors, fmt.Errorf("container ID %q in %q does not match directory %q", record.ID, statePath, entry.Name()))
+			continue
+		}
+
+		records = append(records, record)
+	}
+
+	return records, errors.Join(loadErrors...)
+}
+
+func (s *ContainerStore) Delete(id string) error {
+	// Only remove a single container directory under baseDir.
+	if !filepath.IsLocal(id) || id == "." || filepath.Base(id) != id {
+		return fmt.Errorf("invalid container ID %q", id)
+	}
+
+	containerPath := filepath.Join(s.baseDir, id)
+	if err := os.RemoveAll(containerPath); err != nil {
+		return fmt.Errorf("remove container directory %q: %w", containerPath, err)
+	}
+	return nil
 }
