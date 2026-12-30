@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 
 	"google.golang.org/grpc"
+	"github.com/DreamBot706/conman/internal/config"
 	"github.com/DreamBot706/conman/internal/api"
 	"github.com/DreamBot706/conman/internal/version"
 )
@@ -26,6 +27,9 @@ func (s *server) SayHello(ctx context.Context, req *api.HelloRequest) (*api.Hell
 }
 
 func main() {
+	// Load env variables
+	cfg := config.Load()
+
 	// Code to handle version flag
 	versionFlag := flag.Bool("version", false,  "Print version to console")
 	flag.Parse()
@@ -34,17 +38,17 @@ func main() {
 		os.Exit(0)
 	}
 
-	socketPath := "/run/conman.sock"
-	if err := os.MkdirAll( filepath.Dir(socketPath), 0o755); err != nil { log.Fatalf("failed to create socket directory: %v", err) }
-	if err := os.RemoveAll(socketPath); err != nil { log.Fatalf("failed to remove existing socket: %v", err) }
+	if err := os.MkdirAll( filepath.Dir(cfg.SocketPath), 0o755); err != nil { log.Fatalf("failed to create socket directory: %v", err) }
+	if err := os.RemoveAll(cfg.SocketPath); err != nil { log.Fatalf("failed to remove existing socket: %v", err) }
 
-	listener, err := net.Listen("unix", socketPath)
+	listener, err := net.Listen("unix", cfg.SocketPath)
 	if err != nil { panic(err) }
 	defer listener.Close()
-	defer os.Remove(socketPath)
+	defer os.Remove(cfg.SocketPath)
 
 	s := grpc.NewServer()
 	api.RegisterConmanServer(s, &server{})
 
-	fmt.Println("Hello World ka shira!")
+	log.Printf("gRPC server listening on %v\n", cfg.SocketPath)
+	if err := s.Serve(listener); err != nil { log.Fatalf("failed to serve: %v", err) }
 }

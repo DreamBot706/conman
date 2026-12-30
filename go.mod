@@ -3,6 +3,7 @@ module github.com/DreamBot706/conman
 go 1.27.5
 
 require (
+	github.com/joho/godotenv v1.5.1
 	github.com/spf13/cobra v1.10.2
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
