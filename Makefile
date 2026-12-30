@@ -12,8 +12,15 @@ LDFLAGS := -X '$(PKG).version=$(VERSION)' \
            -X '$(PKG).runTimeVer=$(RUNVER)'
 
 .PHONY: build clean
+.SILENT: build
 
 build:
+	protoc --go_out=. \
+	--go_opt=paths=source_relative \
+	--go-grpc_out=. \
+	--go-grpc_opt=paths=source_relative \
+	./internal/api/conman.proto
+	
 	go build -ldflags "$(LDFLAGS)" -o ./bin/conman ./cmd/conmanctl
 	go build -ldflags "$(LDFLAGS)" -o ./bin/conmand ./cmd/conmand
 

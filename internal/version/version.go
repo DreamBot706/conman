@@ -1,6 +1,9 @@
 package version
 
-import "runtime"
+import(
+	"runtime"
+	"fmt"
+)
 
 var (
 	// Overwritten at build time
@@ -35,4 +38,26 @@ func Get() (Info) {
 		RunTime: runTime,
 		RunTimeVersion: runTimeVer,
 	}
+}
+
+func ServerPrintVersion() {
+	info := Get()
+	fmt.Println("Server (Daemon): ")
+	fmt.Printf("  Version:          %s\n", info.Version)
+	fmt.Printf("  API Version:      %s\n", info.APIVersion)
+	fmt.Printf("  Go Version:       %s\n", info.GoVersion)
+	fmt.Printf("  Commit:           %s\n", info.GitCommit)
+	fmt.Printf("  Build Date:       %s\n", info.Date)
+	fmt.Printf("  RunTime:          %s\n", info.RunTime)
+	fmt.Printf("  RunTime Version:  %s\n", info.RunTimeVersion)
+}
+
+func ClientPrintVersion(){
+	info := Get()
+	fmt.Println("Client: ")
+	fmt.Printf("  Version:     %s\n", info.Version)
+	fmt.Printf("  API Version: %s\n", info.APIVersion)
+	fmt.Printf("  Go Version:  %s\n", info.GoVersion)
+	fmt.Printf("  Commit:      %s\n", info.GitCommit)
+	fmt.Printf("  Build Date:  %s\n", info.Date)
 }
