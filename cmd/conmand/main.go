@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"net"
 	"log"
 	"flag"
@@ -19,10 +18,12 @@ type server struct{
 	api.UnimplementedConmanServer
 }
 
-func (s *server) SayHello(ctx context.Context, req *api.HelloRequest) (*api.HelloReply, error) {
-	log.Printf("Received: %s", req.GetName())
-	return &api.HelloReply{
-		Message: fmt.Sprintf("Hello, %s!", req.GetName()),
+func (s *server) Version(ctx context.Context, req *api.VersionRequest) (*api.VersionResponse, error) {
+	info := version.Get()
+	return &api.VersionResponse{
+		DaemonVersion: info.Version,
+		RuntimeName: info.RunTime,
+		RuntimeVersion: info.RunTimeVersion,
 	}, nil
 }
 

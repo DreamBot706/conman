@@ -21,28 +21,26 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// The request message containing the user's name
-type HelloRequest struct {
+type VersionRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *HelloRequest) Reset() {
-	*x = HelloRequest{}
+func (x *VersionRequest) Reset() {
+	*x = VersionRequest{}
 	mi := &file_internal_api_conman_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *HelloRequest) String() string {
+func (x *VersionRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*HelloRequest) ProtoMessage() {}
+func (*VersionRequest) ProtoMessage() {}
 
-func (x *HelloRequest) ProtoReflect() protoreflect.Message {
+func (x *VersionRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_internal_api_conman_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -54,59 +52,67 @@ func (x *HelloRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use HelloRequest.ProtoReflect.Descriptor instead.
-func (*HelloRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use VersionRequest.ProtoReflect.Descriptor instead.
+func (*VersionRequest) Descriptor() ([]byte, []int) {
 	return file_internal_api_conman_proto_rawDescGZIP(), []int{0}
 }
 
-func (x *HelloRequest) GetName() string {
+type VersionResponse struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	DaemonVersion  string                 `protobuf:"bytes,1,opt,name=daemon_version,json=daemonVersion,proto3" json:"daemon_version,omitempty"`
+	RuntimeName    string                 `protobuf:"bytes,2,opt,name=runtime_name,json=runtimeName,proto3" json:"runtime_name,omitempty"`
+	RuntimeVersion string                 `protobuf:"bytes,3,opt,name=runtime_version,json=runtimeVersion,proto3" json:"runtime_version,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *VersionResponse) Reset() {
+	*x = VersionResponse{}
+	mi := &file_internal_api_conman_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VersionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VersionResponse) ProtoMessage() {}
+
+func (x *VersionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_api_conman_proto_msgTypes[1]
 	if x != nil {
-		return x.Name
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VersionResponse.ProtoReflect.Descriptor instead.
+func (*VersionResponse) Descriptor() ([]byte, []int) {
+	return file_internal_api_conman_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *VersionResponse) GetDaemonVersion() string {
+	if x != nil {
+		return x.DaemonVersion
 	}
 	return ""
 }
 
-// The response message containing the greeting
-type HelloReply struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Message       string                 `protobuf:"bytes,1,opt,name=message,proto3" json:"message,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *HelloReply) Reset() {
-	*x = HelloReply{}
-	mi := &file_internal_api_conman_proto_msgTypes[1]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *HelloReply) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*HelloReply) ProtoMessage() {}
-
-func (x *HelloReply) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_api_conman_proto_msgTypes[1]
+func (x *VersionResponse) GetRuntimeName() string {
 	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
+		return x.RuntimeName
 	}
-	return mi.MessageOf(x)
+	return ""
 }
 
-// Deprecated: Use HelloReply.ProtoReflect.Descriptor instead.
-func (*HelloReply) Descriptor() ([]byte, []int) {
-	return file_internal_api_conman_proto_rawDescGZIP(), []int{1}
-}
-
-func (x *HelloReply) GetMessage() string {
+func (x *VersionResponse) GetRuntimeVersion() string {
 	if x != nil {
-		return x.Message
+		return x.RuntimeVersion
 	}
 	return ""
 }
@@ -115,14 +121,14 @@ var File_internal_api_conman_proto protoreflect.FileDescriptor
 
 const file_internal_api_conman_proto_rawDesc = "" +
 	"\n" +
-	"\x19internal/api/conman.proto\"\"\n" +
-	"\fHelloRequest\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\"&\n" +
-	"\n" +
-	"HelloReply\x12\x18\n" +
-	"\amessage\x18\x01 \x01(\tR\amessage20\n" +
-	"\x06Conman\x12&\n" +
-	"\bSayHello\x12\r.HelloRequest\x1a\v.HelloReplyB,Z*github.com/DreamBot706/conman/internal/apib\x06proto3"
+	"\x19internal/api/conman.proto\"\x10\n" +
+	"\x0eVersionRequest\"\x84\x01\n" +
+	"\x0fVersionResponse\x12%\n" +
+	"\x0edaemon_version\x18\x01 \x01(\tR\rdaemonVersion\x12!\n" +
+	"\fruntime_name\x18\x02 \x01(\tR\vruntimeName\x12'\n" +
+	"\x0fruntime_version\x18\x03 \x01(\tR\x0eruntimeVersion26\n" +
+	"\x06Conman\x12,\n" +
+	"\aVersion\x12\x0f.VersionRequest\x1a\x10.VersionResponseB,Z*github.com/DreamBot706/conman/internal/apib\x06proto3"
 
 var (
 	file_internal_api_conman_proto_rawDescOnce sync.Once
@@ -138,12 +144,12 @@ func file_internal_api_conman_proto_rawDescGZIP() []byte {
 
 var file_internal_api_conman_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_internal_api_conman_proto_goTypes = []any{
-	(*HelloRequest)(nil), // 0: HelloRequest
-	(*HelloReply)(nil),   // 1: HelloReply
+	(*VersionRequest)(nil),  // 0: VersionRequest
+	(*VersionResponse)(nil), // 1: VersionResponse
 }
 var file_internal_api_conman_proto_depIdxs = []int32{
-	0, // 0: Conman.SayHello:input_type -> HelloRequest
-	1, // 1: Conman.SayHello:output_type -> HelloReply
+	0, // 0: Conman.Version:input_type -> VersionRequest
+	1, // 1: Conman.Version:output_type -> VersionResponse
 	1, // [1:2] is the sub-list for method output_type
 	0, // [0:1] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name

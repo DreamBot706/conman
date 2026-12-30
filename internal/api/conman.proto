@@ -4,15 +4,12 @@ option go_package = "github.com/DreamBot706/conman/internal/api";
 
 // The service definition
 service Conman {
-  rpc SayHello (HelloRequest) returns (HelloReply);
+  rpc Version(VersionRequest) returns (VersionResponse);
 }
 
-// The request message containing the user's name
-message HelloRequest {
-  string name = 1;
-}
-
-// The response message containing the greeting
-message HelloReply {
-  string message = 1;
+message VersionRequest {}
+message VersionResponse {
+  string daemon_version = 1;
+  string runtime_name = 2;
+  string runtime_version = 3;
 }

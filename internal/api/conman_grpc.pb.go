@@ -19,7 +19,7 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Conman_SayHello_FullMethodName = "/Conman/SayHello"
+	Conman_Version_FullMethodName = "/Conman/Version"
 )
 
 // ConmanClient is the client API for Conman service.
@@ -28,7 +28,7 @@ const (
 //
 // The service definition
 type ConmanClient interface {
-	SayHello(ctx context.Context, in *HelloRequest, opts ...grpc.CallOption) (*HelloReply, error)
+	Version(ctx context.Context, in *VersionRequest, opts ...grpc.CallOption) (*VersionResponse, error)
 }
 
 type conmanClient struct {
@@ -39,10 +39,10 @@ func NewConmanClient(cc grpc.ClientConnInterface) ConmanClient {
 	return &conmanClient{cc}
 }
 
-func (c *conmanClient) SayHello(ctx context.Context, in *HelloRequest, opts ...grpc.CallOption) (*HelloReply, error) {
+func (c *conmanClient) Version(ctx context.Context, in *VersionRequest, opts ...grpc.CallOption) (*VersionResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(HelloReply)
-	err := c.cc.Invoke(ctx, Conman_SayHello_FullMethodName, in, out, cOpts...)
+	out := new(VersionResponse)
+	err := c.cc.Invoke(ctx, Conman_Version_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -55,7 +55,7 @@ func (c *conmanClient) SayHello(ctx context.Context, in *HelloRequest, opts ...g
 //
 // The service definition
 type ConmanServer interface {
-	SayHello(context.Context, *HelloRequest) (*HelloReply, error)
+	Version(context.Context, *VersionRequest) (*VersionResponse, error)
 	mustEmbedUnimplementedConmanServer()
 }
 
@@ -66,8 +66,8 @@ type ConmanServer interface {
 // pointer dereference when methods are called.
 type UnimplementedConmanServer struct{}
 
-func (UnimplementedConmanServer) SayHello(context.Context, *HelloRequest) (*HelloReply, error) {
-	return nil, status.Error(codes.Unimplemented, "method SayHello not implemented")
+func (UnimplementedConmanServer) Version(context.Context, *VersionRequest) (*VersionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method Version not implemented")
 }
 func (UnimplementedConmanServer) mustEmbedUnimplementedConmanServer() {}
 func (UnimplementedConmanServer) testEmbeddedByValue()                {}
@@ -90,20 +90,20 @@ func RegisterConmanServer(s grpc.ServiceRegistrar, srv ConmanServer) {
 	s.RegisterService(&Conman_ServiceDesc, srv)
 }
 
-func _Conman_SayHello_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(HelloRequest)
+func _Conman_Version_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(VersionRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(ConmanServer).SayHello(ctx, in)
+		return srv.(ConmanServer).Version(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: Conman_SayHello_FullMethodName,
+		FullMethod: Conman_Version_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(ConmanServer).SayHello(ctx, req.(*HelloRequest))
+		return srv.(ConmanServer).Version(ctx, req.(*VersionRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -116,8 +116,8 @@ var Conman_ServiceDesc = grpc.ServiceDesc{
 	HandlerType: (*ConmanServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
-			MethodName: "SayHello",
-			Handler:    _Conman_SayHello_Handler,
+			MethodName: "Version",
+			Handler:    _Conman_Version_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
