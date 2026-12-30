@@ -19,17 +19,13 @@ var versionCmd = &cobra.Command{
 		version.ClientPrintVersion(out)
 
 		client, cleanup, err := GrpcConmanClient()
-		if err != nil {
-			return fmt.Errorf("connect to conmand: %w", err)
-		}
+		if err != nil { return fmt.Errorf("connect to conmand: %w", err) }
 		defer cleanup()
 
 		ctx, cancel := context.WithTimeout(cmd.Context(), time.Second)
 		defer cancel()
 		res, err := client.Version(ctx, &api.VersionRequest{})
-		if err != nil {
-			return fmt.Errorf("get conmand version: %w", err)
-		}
+		if err != nil { return fmt.Errorf("get conmand version: %w", err) }
 
 		fmt.Fprintln(out, "\nServer (Daemon):")
 		fmt.Fprintf(out, "  Daemon Version:   %s\n", res.GetDaemonVersion())

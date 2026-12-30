@@ -33,9 +33,7 @@ func Get() Info {
 		CommitDate: "unknown",
 	}
 	build, ok := debug.ReadBuildInfo()
-	if !ok {
-		return info
-	}
+	if !ok { return info }
 	for _, setting := range build.Settings {
 		switch setting.Key {
 		case "vcs.revision":
@@ -55,9 +53,7 @@ func GetServer() Info {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	output, err := exec.CommandContext(ctx, info.RunTime, "--version").Output()
-	if err != nil {
-		return info
-	}
+	if err != nil { return info }
 	line, _, _ := strings.Cut(string(output), "\n")
 	fields := strings.Fields(line)
 	if len(fields) >= 3 && fields[0] == info.RunTime && fields[1] == "version" {

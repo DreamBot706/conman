@@ -13,18 +13,13 @@ import (
 
 func GrpcConmanClient() (api.ConmanClient, func(), error) {
 	cfg, err := config.Load()
-	if err != nil {
-		return nil, nil, err
-	}
+	if err != nil { return nil, nil, err }
 	conn, err := grpc.NewClient(
 		"unix:///"+cfg.SocketPath,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 	)
 
-	if err != nil {
-		return nil, nil, err
-	}
-
+	if err != nil { return nil, nil, err }
 	return api.NewConmanClient(conn), func() { conn.Close() }, nil
 }
 
@@ -36,7 +31,5 @@ var rootCmd = &cobra.Command{
 }
 
 func Execute() {
-	if err := rootCmd.Execute(); err != nil {
-		os.Exit(1)
-	}
+	if err := rootCmd.Execute(); err != nil { os.Exit(1) }
 }

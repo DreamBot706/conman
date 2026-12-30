@@ -12,9 +12,7 @@ type Config struct {
 }
 
 func Load() (Config, error) {
-	if err := godotenv.Load(); err != nil {
-		return Config{}, fmt.Errorf("load .env: %w", err)
-	}
+	if err := godotenv.Load(); err != nil { return Config{}, fmt.Errorf("load .env: %w", err) }
 
 	return Config{
 		SocketPath: os.Getenv("CONMAN_SOCKET"),

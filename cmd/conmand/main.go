@@ -4,6 +4,7 @@ import (
 	"net"
 	"log"
 	"flag"
+	"fmt"
 	"os"
 	"context"
 	"path/filepath"
@@ -38,14 +39,12 @@ func main() {
 	}
 
 	cfg, err := config.Load()
-	if err != nil {
-		log.Fatal(err)
-	}
-	if err := os.MkdirAll( filepath.Dir(cfg.SocketPath), 0o755); err != nil { log.Fatalf("failed to create socket directory: %v", err) }
-	if err := os.RemoveAll(cfg.SocketPath); err != nil { log.Fatalf("failed to remove existing socket: %v", err) }
+	if err != nil { exitWithError(err, 1) }
+	if err := os.MkdirAll(filepath.Dir(cfg.SocketPath), 0o755); err != nil { exitWithError(fmt.Errorf("create socket directory: %w", err), 1) }
+	if err := os.RemoveAll(cfg.SocketPath); err != nil { exitWithError(fmt.Errorf("remove existing socket: %w", err), 1) }
 
 	listener, err := net.Listen("unix", cfg.SocketPath)
-	if err != nil { panic(err) }
+	if err != nil { exitWithError(fmt.Errorf("listen on socket: %w", err), 2) }
 	defer listener.Close()
 	defer os.Remove(cfg.SocketPath)
 
@@ -53,5 +52,10 @@ func main() {
 	api.RegisterConmanServer(s, &server{versionInfo: version.GetServer()})
 
 	log.Printf("gRPC server listening on %v\n", cfg.SocketPath)
-	if err := s.Serve(listener); err != nil { log.Fatalf("failed to serve: %v", err) }
+	if err := s.Serve(listener); err != nil { exitWithError(fmt.Errorf("serve gRPC: %w", err), 1) }
+}
+
+func exitWithError(err error, code int) {
+	fmt.Fprintln(os.Stderr, "Error:", err)
+	os.Exit(code)
 }
