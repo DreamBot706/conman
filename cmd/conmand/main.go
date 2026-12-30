@@ -14,12 +14,13 @@ import (
 	"github.com/DreamBot706/conman/internal/version"
 )
 
-type server struct{
+type server struct {
 	api.UnimplementedConmanServer
+	versionInfo version.Info
 }
 
 func (s *server) Version(ctx context.Context, req *api.VersionRequest) (*api.VersionResponse, error) {
-	info := version.Get()
+	info := s.versionInfo
 	return &api.VersionResponse{
 		DaemonVersion: info.Version,
 		RuntimeName: info.RunTime,
@@ -28,17 +29,18 @@ func (s *server) Version(ctx context.Context, req *api.VersionRequest) (*api.Ver
 }
 
 func main() {
-	// Load env variables
-	cfg := config.Load()
-
 	// Code to handle version flag
-	versionFlag := flag.Bool("version", false,  "Print version to console")
+	versionFlag := flag.Bool("version", false, "Print version to console")
 	flag.Parse()
 	if *versionFlag {
 		version.ServerPrintVersion()
-		os.Exit(0)
+		return
 	}
 
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatal(err)
+	}
 	if err := os.MkdirAll( filepath.Dir(cfg.SocketPath), 0o755); err != nil { log.Fatalf("failed to create socket directory: %v", err) }
 	if err := os.RemoveAll(cfg.SocketPath); err != nil { log.Fatalf("failed to remove existing socket: %v", err) }
 
@@ -48,7 +50,7 @@ func main() {
 	defer os.Remove(cfg.SocketPath)
 
 	s := grpc.NewServer()
-	api.RegisterConmanServer(s, &server{})
+	api.RegisterConmanServer(s, &server{versionInfo: version.GetServer()})
 
 	log.Printf("gRPC server listening on %v\n", cfg.SocketPath)
 	if err := s.Serve(listener); err != nil { log.Fatalf("failed to serve: %v", err) }
