@@ -6,8 +6,8 @@ COMMIT  := $(shell git rev-parse --short HEAD 2>/dev/null || echo "none")
 DATE    := $(shell date -u +"%Y-%m-%d")
 
 LDFLAGS := -X '$(PKG).Version=$(VERSION)' \
-           -X '$(PKG).Commit=$(COMMIT)' \
-           -X '$(PKG).Date=$(DATE)'
+           -X '$(PKG).GitCommit=$(COMMIT)' \
+           -X '$(PKG).Date=$(DATE)' \
 
 .PHONY: build
 
