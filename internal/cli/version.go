@@ -21,6 +21,12 @@ var versionCmd = &cobra.Command{
 	},
 }
 
+// Server (Daemon):
+//  Version:     v1.4.0
+//  API version: 1.2
+//  Go version:  go1.23.0
+//  Git commit:  f9e8d7c
+
 func init(){
 	rootCmd.AddCommand(versionCmd)
 }

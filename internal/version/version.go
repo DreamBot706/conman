@@ -4,28 +4,35 @@ import "runtime"
 
 var (
 	// Overwritten at build time
-	Version    = ""
-	Date 	   = ""
-	GitCommit  = ""
-	GoVersion  = runtime.Version()
+	version    = ""
+	date 	   = ""
+	gitCommit  = ""
+	goVersion  = runtime.Version()
 
-	APIVersion = "1.0"
+	apiVersion = "1.0"
+
+	runTime    = "runc"
+	runTimeVer = ""
 )
 
 type Info struct {
-	Version    string `json:"version"`
-	APIVersion string `json:"api_version"`
-	GitCommit  string `json:"git_commit"`
-	GoVersion  string `json:"go_version"`
-	Date	   string `json:"date"`
+	Version        string `json:"version"`
+	APIVersion     string `json:"api_version"`
+	GitCommit      string `json:"git_commit"`
+	GoVersion      string `json:"go_version"`
+	Date	       string `json:"date"`
+	RunTime        string `json:"runtime"`
+	RunTimeVersion string `json:"runtime_version"`
 }
 
 func Get() (Info) {
 	return Info{
-		Version: Version,
-		APIVersion: APIVersion,
-		GitCommit: GitCommit,
-		GoVersion: GoVersion,
-		Date: Date,
+		Version: version,
+		APIVersion: apiVersion,
+		GitCommit: gitCommit,
+		GoVersion: goVersion,
+		Date: date,
+		RunTime: runTime,
+		RunTimeVersion: runTimeVer,
 	}
 }
