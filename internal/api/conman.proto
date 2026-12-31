@@ -2,14 +2,35 @@ syntax = "proto3";
 
 option go_package = "github.com/DreamBot706/conman/internal/api";
 
-// The service definition
+// The Conman service definition for rpcs
 service Conman {
   rpc Version(VersionRequest) returns (VersionResponse);
+  rpc ListContainers(ListContainersRequest) returns (ListContainersResponse);
 }
 
+// Possible states of a container
+enum ContainerState{
+  UNKNOWN = 0;
+  CREATED = 1;
+  RUNNING = 2;
+  EXITED  = 3;
+}
+
+// Version rpc
 message VersionRequest {}
 message VersionResponse {
-  string daemon_version = 1;
-  string runtime_name = 2;
+  string daemon_version  = 1;
+  string runtime_name    = 2;
   string runtime_version = 3;
+}
+
+// ListContainer rpc
+message ListContainersRequest {}
+message ContainerSummary {
+  string id            = 1;
+  int64 created_at     = 2;
+  ContainerState state = 3;
+}
+message ListContainersResponse {
+  repeated ContainerSummary containers = 1;
 }

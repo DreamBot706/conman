@@ -19,16 +19,18 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Conman_Version_FullMethodName = "/Conman/Version"
+	Conman_Version_FullMethodName        = "/Conman/Version"
+	Conman_ListContainers_FullMethodName = "/Conman/ListContainers"
 )
 
 // ConmanClient is the client API for Conman service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// The service definition
+// The Conman service definition for rpcs
 type ConmanClient interface {
 	Version(ctx context.Context, in *VersionRequest, opts ...grpc.CallOption) (*VersionResponse, error)
+	ListContainers(ctx context.Context, in *ListContainersRequest, opts ...grpc.CallOption) (*ListContainersResponse, error)
 }
 
 type conmanClient struct {
@@ -49,13 +51,24 @@ func (c *conmanClient) Version(ctx context.Context, in *VersionRequest, opts ...
 	return out, nil
 }
 
+func (c *conmanClient) ListContainers(ctx context.Context, in *ListContainersRequest, opts ...grpc.CallOption) (*ListContainersResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListContainersResponse)
+	err := c.cc.Invoke(ctx, Conman_ListContainers_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ConmanServer is the server API for Conman service.
 // All implementations must embed UnimplementedConmanServer
 // for forward compatibility.
 //
-// The service definition
+// The Conman service definition for rpcs
 type ConmanServer interface {
 	Version(context.Context, *VersionRequest) (*VersionResponse, error)
+	ListContainers(context.Context, *ListContainersRequest) (*ListContainersResponse, error)
 	mustEmbedUnimplementedConmanServer()
 }
 
@@ -68,6 +81,9 @@ type UnimplementedConmanServer struct{}
 
 func (UnimplementedConmanServer) Version(context.Context, *VersionRequest) (*VersionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Version not implemented")
+}
+func (UnimplementedConmanServer) ListContainers(context.Context, *ListContainersRequest) (*ListContainersResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListContainers not implemented")
 }
 func (UnimplementedConmanServer) mustEmbedUnimplementedConmanServer() {}
 func (UnimplementedConmanServer) testEmbeddedByValue()                {}
@@ -108,6 +124,24 @@ func _Conman_Version_Handler(srv interface{}, ctx context.Context, dec func(inte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Conman_ListContainers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListContainersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConmanServer).ListContainers(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Conman_ListContainers_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConmanServer).ListContainers(ctx, req.(*ListContainersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Conman_ServiceDesc is the grpc.ServiceDesc for Conman service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -118,6 +152,10 @@ var Conman_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Version",
 			Handler:    _Conman_Version_Handler,
+		},
+		{
+			MethodName: "ListContainers",
+			Handler:    _Conman_ListContainers_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

@@ -21,6 +21,60 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// Possible states of a container
+type ContainerState int32
+
+const (
+	ContainerState_UNKNOWN ContainerState = 0
+	ContainerState_CREATED ContainerState = 1
+	ContainerState_RUNNING ContainerState = 2
+	ContainerState_EXITED  ContainerState = 3
+)
+
+// Enum value maps for ContainerState.
+var (
+	ContainerState_name = map[int32]string{
+		0: "UNKNOWN",
+		1: "CREATED",
+		2: "RUNNING",
+		3: "EXITED",
+	}
+	ContainerState_value = map[string]int32{
+		"UNKNOWN": 0,
+		"CREATED": 1,
+		"RUNNING": 2,
+		"EXITED":  3,
+	}
+)
+
+func (x ContainerState) Enum() *ContainerState {
+	p := new(ContainerState)
+	*p = x
+	return p
+}
+
+func (x ContainerState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ContainerState) Descriptor() protoreflect.EnumDescriptor {
+	return file_internal_api_conman_proto_enumTypes[0].Descriptor()
+}
+
+func (ContainerState) Type() protoreflect.EnumType {
+	return &file_internal_api_conman_proto_enumTypes[0]
+}
+
+func (x ContainerState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ContainerState.Descriptor instead.
+func (ContainerState) EnumDescriptor() ([]byte, []int) {
+	return file_internal_api_conman_proto_rawDescGZIP(), []int{0}
+}
+
+// Version rpc
 type VersionRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -117,6 +171,147 @@ func (x *VersionResponse) GetRuntimeVersion() string {
 	return ""
 }
 
+// ListContainer rpc
+type ListContainersRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListContainersRequest) Reset() {
+	*x = ListContainersRequest{}
+	mi := &file_internal_api_conman_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListContainersRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListContainersRequest) ProtoMessage() {}
+
+func (x *ListContainersRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_api_conman_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListContainersRequest.ProtoReflect.Descriptor instead.
+func (*ListContainersRequest) Descriptor() ([]byte, []int) {
+	return file_internal_api_conman_proto_rawDescGZIP(), []int{2}
+}
+
+type ContainerSummary struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	CreatedAt     int64                  `protobuf:"varint,2,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	State         ContainerState         `protobuf:"varint,3,opt,name=state,proto3,enum=ContainerState" json:"state,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ContainerSummary) Reset() {
+	*x = ContainerSummary{}
+	mi := &file_internal_api_conman_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ContainerSummary) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ContainerSummary) ProtoMessage() {}
+
+func (x *ContainerSummary) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_api_conman_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ContainerSummary.ProtoReflect.Descriptor instead.
+func (*ContainerSummary) Descriptor() ([]byte, []int) {
+	return file_internal_api_conman_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ContainerSummary) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *ContainerSummary) GetCreatedAt() int64 {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return 0
+}
+
+func (x *ContainerSummary) GetState() ContainerState {
+	if x != nil {
+		return x.State
+	}
+	return ContainerState_UNKNOWN
+}
+
+type ListContainersResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Containers    []*ContainerSummary    `protobuf:"bytes,1,rep,name=containers,proto3" json:"containers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListContainersResponse) Reset() {
+	*x = ListContainersResponse{}
+	mi := &file_internal_api_conman_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListContainersResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListContainersResponse) ProtoMessage() {}
+
+func (x *ListContainersResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_api_conman_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListContainersResponse.ProtoReflect.Descriptor instead.
+func (*ListContainersResponse) Descriptor() ([]byte, []int) {
+	return file_internal_api_conman_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ListContainersResponse) GetContainers() []*ContainerSummary {
+	if x != nil {
+		return x.Containers
+	}
+	return nil
+}
+
 var File_internal_api_conman_proto protoreflect.FileDescriptor
 
 const file_internal_api_conman_proto_rawDesc = "" +
@@ -126,9 +321,26 @@ const file_internal_api_conman_proto_rawDesc = "" +
 	"\x0fVersionResponse\x12%\n" +
 	"\x0edaemon_version\x18\x01 \x01(\tR\rdaemonVersion\x12!\n" +
 	"\fruntime_name\x18\x02 \x01(\tR\vruntimeName\x12'\n" +
-	"\x0fruntime_version\x18\x03 \x01(\tR\x0eruntimeVersion26\n" +
+	"\x0fruntime_version\x18\x03 \x01(\tR\x0eruntimeVersion\"\x17\n" +
+	"\x15ListContainersRequest\"h\n" +
+	"\x10ContainerSummary\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
+	"\n" +
+	"created_at\x18\x02 \x01(\x03R\tcreatedAt\x12%\n" +
+	"\x05state\x18\x03 \x01(\x0e2\x0f.ContainerStateR\x05state\"K\n" +
+	"\x16ListContainersResponse\x121\n" +
+	"\n" +
+	"containers\x18\x01 \x03(\v2\x11.ContainerSummaryR\n" +
+	"containers*C\n" +
+	"\x0eContainerState\x12\v\n" +
+	"\aUNKNOWN\x10\x00\x12\v\n" +
+	"\aCREATED\x10\x01\x12\v\n" +
+	"\aRUNNING\x10\x02\x12\n" +
+	"\n" +
+	"\x06EXITED\x10\x032y\n" +
 	"\x06Conman\x12,\n" +
-	"\aVersion\x12\x0f.VersionRequest\x1a\x10.VersionResponseB,Z*github.com/DreamBot706/conman/internal/apib\x06proto3"
+	"\aVersion\x12\x0f.VersionRequest\x1a\x10.VersionResponse\x12A\n" +
+	"\x0eListContainers\x12\x16.ListContainersRequest\x1a\x17.ListContainersResponseB,Z*github.com/DreamBot706/conman/internal/apib\x06proto3"
 
 var (
 	file_internal_api_conman_proto_rawDescOnce sync.Once
@@ -142,19 +354,28 @@ func file_internal_api_conman_proto_rawDescGZIP() []byte {
 	return file_internal_api_conman_proto_rawDescData
 }
 
-var file_internal_api_conman_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_internal_api_conman_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_internal_api_conman_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_internal_api_conman_proto_goTypes = []any{
-	(*VersionRequest)(nil),  // 0: VersionRequest
-	(*VersionResponse)(nil), // 1: VersionResponse
+	(ContainerState)(0),            // 0: ContainerState
+	(*VersionRequest)(nil),         // 1: VersionRequest
+	(*VersionResponse)(nil),        // 2: VersionResponse
+	(*ListContainersRequest)(nil),  // 3: ListContainersRequest
+	(*ContainerSummary)(nil),       // 4: ContainerSummary
+	(*ListContainersResponse)(nil), // 5: ListContainersResponse
 }
 var file_internal_api_conman_proto_depIdxs = []int32{
-	0, // 0: Conman.Version:input_type -> VersionRequest
-	1, // 1: Conman.Version:output_type -> VersionResponse
-	1, // [1:2] is the sub-list for method output_type
-	0, // [0:1] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	0, // 0: ContainerSummary.state:type_name -> ContainerState
+	4, // 1: ListContainersResponse.containers:type_name -> ContainerSummary
+	1, // 2: Conman.Version:input_type -> VersionRequest
+	3, // 3: Conman.ListContainers:input_type -> ListContainersRequest
+	2, // 4: Conman.Version:output_type -> VersionResponse
+	5, // 5: Conman.ListContainers:output_type -> ListContainersResponse
+	4, // [4:6] is the sub-list for method output_type
+	2, // [2:4] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_internal_api_conman_proto_init() }
@@ -167,13 +388,14 @@ func file_internal_api_conman_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_internal_api_conman_proto_rawDesc), len(file_internal_api_conman_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   2,
+			NumEnums:      1,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_internal_api_conman_proto_goTypes,
 		DependencyIndexes: file_internal_api_conman_proto_depIdxs,
+		EnumInfos:         file_internal_api_conman_proto_enumTypes,
 		MessageInfos:      file_internal_api_conman_proto_msgTypes,
 	}.Build()
 	File_internal_api_conman_proto = out.File
